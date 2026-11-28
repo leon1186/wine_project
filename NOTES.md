@@ -19,6 +19,7 @@
 | Method | Path | What it returns |
 |---|---|---|
 | GET | `/` | Hello message |
+| GET | `/home` | Web page to view, add, edit and delete wines |
 | GET | `/wines` | All wines |
 | GET | `/stores` | All stores |
 | GET | `/prices` | Every price with wine name + store name (JOIN) |
@@ -29,7 +30,7 @@
 
 **Non-goals today**
 - No create/update/delete for stores and prices (those go in with psql)
-- No frontend
+- No React frontend yet (Week 3). Only a simple HTML page at `/home`
 - No deployment
 
 **Risk to watch:** Table creation order. `price` points to `wine` and `store`, so those two must exist first.

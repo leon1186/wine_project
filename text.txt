@@ -2,3 +2,7 @@ pip list | grep -i flask
 which python 
 curl -X GET wwww.https
 pip install Flask-SQLAlchemy "psycopg[binary]"
+source venv/bin/activate
+
+
+need to have a sort of frontend to interact wiht this data and manipulated the data.

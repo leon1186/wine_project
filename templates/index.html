@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wine List</title>
+    <!-- CSS lives in static/style.css -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <h1>🍷 Wine List</h1>
+
+    <!-- Form: used for both Add and Edit -->
+    <form id="wine-form">
+        <h3 id="form-title">Add a wine</h3>
+        <input type="hidden" id="wine-id">
+
+        <label for="name">Name</label>
+        <input type="text" id="name" required>
+
+        <label for="wine_type">Type</label>
+        <select id="wine_type" required>
+            <option value="red">red</option>
+            <option value="white">white</option>
+            <option value="rose">rose</option>
+            <option value="sparkling">sparkling</option>
+        </select>
+
+        <label for="vintage">Vintage (year)</label>
+        <input type="number" id="vintage" min="1900" max="2100">
+
+        <button type="submit">Save</button>
+        <button type="button" class="secondary" onclick="resetForm()">Cancel</button>
+    </form>
+
+    <h2>Wines</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr><th>ID</th><th>Name</th><th>Type</th><th>Vintage</th><th></th></tr>
+            </thead>
+            <tbody id="wine-rows"></tbody>
+        </table>
+    </div>
+
+    <h2>Prices</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr><th>Wine</th><th>Store</th><th>City</th><th>Price</th></tr>
+            </thead>
+            <tbody id="price-rows"></tbody>
+        </table>
+    </div>
+
+    <!-- JavaScript lives in static/script.js. It's loaded at the bottom so the form and tables exist first. -->
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>

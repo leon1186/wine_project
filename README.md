@@ -7,7 +7,110 @@ A local Flask + PostgreSQL JSON API with CRUD for wines, and the stores and pric
 source venv/bin/activate
 python app.py
 ```
-Then open http://127.0.0.1:8000/wines
+Then open http://127.0.0.1:8000/home for the web page, or http://127.0.0.1:8000/wines for the raw JSON.
+
+# Project structure & how the frontend works
+
+## Files
+```
+wine_project/
+├── app.py              ← BACKEND (Flask)
+│     ├─ config         connects to Postgres (wine_list)
+│     ├─ models         Wine, Store, Price = the 3 tables as Python classes
+│     └─ routes         /wines, /stores, /prices ... answer with JSON
+│                       /home sends the web page
+│
+├── templates/          ← HTML pages (Flask renders these with render_template)
+│   └── index.html      FRONTEND page: the form and the 2 tables
+│
+├── static/             ← files sent to the browser as-is, at /static/...
+│   ├── style.css       colors and layout
+│   └── script.js       JavaScript: fetch() calls to the Flask routes
+│
+├── README.md           setup steps and commands (this file)
+├── NOTES.md            the plan and review notes
+├── .gitignore          tells git to skip venv/
+└── venv/               installed Python packages (not on GitHub)
+```
+
+The database `wine_list` lives inside Postgres, not in this folder:
+```
+wine ← price → store
+```
+`price` is the bridge table. One wine has many prices, and one store has many prices.
+
+## Why there's an HTML page
+Flask (`app.py`) is the **backend**. Its routes answer with **JSON** (data), not with buttons. A browser address bar can only send **GET** (read), so creating, updating or deleting needs something that can send POST, PUT and DELETE:
+
+| Way | Who sends the request | Good for |
+|---|---|---|
+| `curl` in the terminal | You type it | Testing the API |
+| Postman / Thunder Client | Buttons in a tool | Testing without typing |
+| **`templates/index.html`** | A real user clicking buttons | Using the app like a real website |
+
+Flask finds pages in the `templates/` folder, and `render_template('index.html')` sends the page to the browser. This keeps Python in `app.py` and HTML in its own file.
+
+### `templates/` vs `static/`
+| Folder | What goes there | How Flask uses it |
+|---|---|---|
+| `templates/` | HTML pages only | Rendered with `render_template()`. Can use `{{ ... }}` |
+| `static/` | CSS, JavaScript, images | Sent to the browser as-is at `/static/<file>` |
+
+CSS or JS placed in `templates/` would **not** load, because Flask doesn't serve files from that folder. `index.html` links the static files like this:
+```html
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<script src="{{ url_for('static', filename='script.js') }}"></script>
+```
+`url_for('static', ...)` builds the correct `/static/...` link. `app.py` needs no changes, because Flask serves `static/` automatically.
+
+This is the same pattern React will use in Week 3: a separate frontend that calls the Flask JSON routes with `fetch()`. The Flask API won't need to change.
+
+## What's inside the frontend files
+| File / part | What it does |
+|---|---|
+| `index.html` → `<link ... style.css>` | Loads the CSS |
+| `index.html` → `<form id="wine-form">` | One form for both **Add** and **Edit**. A hidden `wine-id` field decides which. |
+| `index.html` → `<tbody id="wine-rows">` | The wines table, filled by JavaScript |
+| `index.html` → `<tbody id="price-rows">` | The prices table, filled by JavaScript |
+| `index.html` → `<script src=... script.js>` | Loads the JavaScript. It's at the bottom so the form and tables exist first. |
+| `static/style.css` | Colors, spacing, table look |
+| `static/script.js` | The JavaScript functions below |
+
+| JavaScript function (`static/script.js`) | What it does | Flask route it calls |
+|---|---|---|
+| `loadWines()` | Gets all wines and builds the table rows, each with Edit and Delete buttons | `GET /wines` |
+| `loadPrices()` | Gets all prices, with wine and store names, and builds the price table | `GET /prices` |
+| Save (the form `submit` handler) | No id means a new wine; with an id, it updates that wine | `POST /wines` or `PUT /wines/<id>` |
+| `startEdit(wine)` | Copies a wine's values into the form and sets the hidden id | none (only fills the form) |
+| `deleteWine(id, name)` | Asks "are you sure?", then deletes and reloads both tables | `DELETE /wines/<id>` |
+| `resetForm()` | Clears the form back to "Add a wine" | none |
+| `makeRow(values)` | Helper that builds one `<tr>` table row | none |
+
+## What happens when you click "Delete"
+```
+1. You click Delete on "La Marca Prosecco"
+        ↓
+2. static/script.js         fetch('/wines/3', {method: 'DELETE'})
+        ↓
+3. app.py (Flask)            @app.route('/wines/<int:id>', methods=['DELETE'])
+                             → db.session.delete(wine)
+        ↓
+4. SQLAlchemy                turns it into: DELETE FROM wine WHERE id = 3;
+        ↓
+5. Postgres (wine_list)      the row is gone
+        ↓
+6. Flask answers             {"message": "Wine 3 deleted"}
+        ↓
+7. static/script.js          reloads the tables, and the wine disappears from the page
+```
+Every action follows the same path: **page → Flask route → SQLAlchemy → Postgres → JSON back → page updates**.
+
+## The 3 layers
+| Layer | File / place | Job |
+|---|---|---|
+| Frontend | `templates/index.html` + `static/` | The face: what the user sees and clicks |
+| Backend | `app.py` | The brain: routes, rules, talking to the database |
+| Database | Postgres `wine_list` | The memory: keeps data even when Flask is off |
 
 # Step-by-Step Setup
 
@@ -302,6 +405,28 @@ curl -X DELETE http://127.0.0.1:8000/wines/3
 **You should see:** `{"message": "Wine 3 deleted"}`
 
 Check each change with `curl http://127.0.0.1:8000/wines` or with `psql -d wine_list -c "SELECT * FROM wine;"`.
+
+### Step 15: Use the web page
+```bash
+python app.py
+```
+Open **http://127.0.0.1:8000/home**
+
+```
+Browser page (index.html + static/script.js)  --fetch() + JSON-->  Flask routes (app.py)  --SQLAlchemy-->  Postgres (wine_list)
+```
+The page calls the same routes you tested with `curl`:
+| On the page | Calls |
+|---|---|
+| Page opens | `GET /wines` and `GET /prices` |
+| Save (new wine) | `POST /wines` |
+| Edit, then Save | `PUT /wines/<id>` |
+| Delete | `DELETE /wines/<id>` |
+
+Try it: add a wine, edit its vintage, delete it. After each change, check Postgres:
+```bash
+psql -d wine_list -c "SELECT * FROM wine;"
+```
 
 ---
 

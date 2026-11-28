@@ -1,4 +1,4 @@
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, render_template
 from flask_sqlalchemy import SQLAlchemy
 
 app = Flask(__name__)
@@ -41,6 +41,12 @@ class Price(db.Model):
 @app.route('/')
 def index():
     return jsonify('Hello wine world!')
+
+
+@app.route('/home')
+def home():
+    # Shows the web page in templates/index.html
+    return render_template('index.html')
 
 
 @app.route('/wines', methods=['GET'])
