@@ -207,6 +207,49 @@ and open it from any browser at:
 
 
 ==========================================================================
+ DATABASE SCHEMA - WHAT STEP 6 BUILDS          (full details: SCHEMA.md)
+==========================================================================
+
+        wine                         price (bridge)                    store
+ +----------------------+      +-----------------------+      +----------------------+
+ | id         SERIAL PK |--+   | id        SERIAL PK   |   +--| id         SERIAL PK |
+ | name       VARCHAR   |  +--<| wine_id   INTEGER FK  |   |  | store_name VARCHAR   |
+ | wine_type  VARCHAR   |      | store_id  INTEGER FK  |>--+  | city       VARCHAR   |
+ | vintage    INTEGER   |      | price     NUMERIC(6,2)|      +----------------------+
+ +----------------------+      +-----------------------+
+      PRIMARY TABLE                  LINK TABLE                   RELATED TABLE
+
+  --<   one to many    (one wine  -> many price rows)
+  >--   many to one    (many price rows -> one store)
+
+  Relationships:
+    wine.id  connects to price.wine_id    -> one wine has many prices
+    store.id connects to price.store_id   -> one store has many prices
+    wine and store do NOT connect directly, only through price
+    = many-to-many: a wine is sold at many stores, a store sells many wines
+
+  Same shape as the class example:
+    student -> wine      (primary table)
+    grade   -> price     (link / bridge table)
+    class   -> store     (related table)
+
+  Columns:
+    wine   id (PK), name (NOT NULL), wine_type (NOT NULL), vintage
+    store  id (PK), store_name (NOT NULL), city (NOT NULL)
+    price  id (PK), wine_id (FK -> wine.id), store_id (FK -> store.id),
+           price NUMERIC(6,2) (NOT NULL, up to 9999.99)
+
+  Rules this creates:
+    - create wine and store BEFORE price (price points to them)
+    - insert wines and stores BEFORE prices (need existing ids)
+    - a price with a wine_id/store_id that doesn't exist is REFUSED
+    - deleting a wine in the app deletes its prices first
+
+  Example: price row (1, 2, 79.99)
+    = wine 1 (Caymus Cabernet) costs $79.99 at store 2 (Costco, Houston)
+
+
+==========================================================================
  STEP 6 - CREATE THE TABLES AND INSERT DATA                   [PSQL-EC2]
 ==========================================================================
 
@@ -493,7 +536,7 @@ and open it from any browser at:
   [ ] 3   [MAC]      ssh -i ~/.ssh/wine-key.pem ubuntu@<PUBLIC-IP>
   [ ] 4   [EC2]      apt install python3 venv pip git postgresql
   [ ] 5   [EC2]      createuser ubuntu, createdb wine_list
-  [ ] 6   [PSQL-EC2] 3 tables + data, \dt shows them
+  [ ] 6   [PSQL-EC2] 3 tables + data, \dt shows them (schema: SCHEMA.md)
   [ ] 7   [EC2]      git clone
   [ ] 8   [EC2]      venv + pip install -r requirements.txt
   [ ] 9   [EC2]      export DATABASE_URL, gunicorn running
