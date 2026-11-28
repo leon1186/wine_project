@@ -1,0 +1,4 @@
+pip list | grep -i flask 
+which python 
+curl -X GET wwww.https
+pip install Flask-SQLAlchemy "psycopg[binary]"
