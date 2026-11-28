@@ -3,6 +3,12 @@ which python
 curl -X GET wwww.https
 pip install Flask-SQLAlchemy "psycopg[binary]"
 source venv/bin/activate
+pip install -r requirements.txt 
+
+
+Your Mac:  pip freeze > requirements.txt     (write the list)
+              ↓ git push
+EC2:       pip install -r requirements.txt   (install from the list)
 
 
 need to have a sort of frontend to interact wiht this data and manipulated the data.
