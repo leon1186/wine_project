@@ -1,0 +1,428 @@
+==========================================================================
+ WINE LIST API - DEPLOY TO AWS EC2 (UBUNTU)
+==========================================================================
+
+What this file is:
+  Every step to put the wine_project Flask + PostgreSQL app on an AWS EC2
+  Ubuntu server, so it can be opened from a browser at:
+
+      http://<PUBLIC-IP>:8000/home
+
+Placeholders used below (replace them with your real values):
+  <PUBLIC-IP>         the instance's Public IPv4 address (from the AWS console)
+  <DB-PASSWORD>       a password you choose for the database user
+                      (do NOT use @  :  /  in it, they break the URL)
+
+NEVER put your real password or your .pem key in this file or on GitHub.
+
+
+--------------------------------------------------------------------------
+ THE BIG PICTURE
+--------------------------------------------------------------------------
+
+  Your Mac                       GitHub                       EC2 (Ubuntu in AWS)
+  wine_project  --git push-->  leon1186/wine_project  --git clone-->  wine_project
+                                                                      + Python + Postgres
+                                                                      -> http://<PUBLIC-IP>:8000/home
+
+  EC2 is just another computer. On it you repeat what you did on the Mac:
+  install tools, create the database + tables, run Flask.
+
+  The EC2 database is SEPARATE from the Mac database. Data does not copy over.
+
+
+--------------------------------------------------------------------------
+ INSTANCE SETTINGS (what was chosen on "Launch an instance")
+--------------------------------------------------------------------------
+
+  Setting                 Value                         Why
+  ----------------------  ----------------------------  ------------------------------
+  AMI (operating system)  Canonical Ubuntu 26.04        login user is "ubuntu"
+  Instance type           t3.micro (2 vCPU, 1 GiB RAM)  enough for this app, free tier
+  Key pair                wine-key                      file wine-key.pem on the Mac
+  Network (VPC)           Steve-VPC-Day4                (check it's the right VPC)
+  Subnet                  No preference                 default subnet
+  Auto-assign public IP   Enable                        needed to reach it from browser
+  Storage                 8 GiB gp3                     plenty
+  Region                  us-east-1 (N. Virginia)
+  Account                 codeplatoon (shared)          stop the instance when done!
+
+
+--------------------------------------------------------------------------
+ SECURITY GROUP (FIREWALL)
+--------------------------------------------------------------------------
+
+  INBOUND rules = who can come IN to the server
+
+    Type         Port   Source    Purpose
+    -----------  -----  --------  ---------------------------------------
+    SSH          22     My IP     connect with ssh from the Mac terminal
+    Custom TCP   8000   My IP     open the app in the browser
+                                  (use Anywhere 0.0.0.0/0 if others should see it)
+
+  OUTBOUND rules = what the server can reach OUT to
+    Leave the default (All traffic allowed). EC2 needs it for
+    apt install, git clone, pip install.
+
+  Port 8000 can be added later. Without it the browser times out.
+
+  How to add/change a rule later:
+    1. EC2 -> Instances -> click the instance
+    2. Security tab -> click the security group name (e.g. launch-wizard-52)
+    3. Inbound rules -> Edit inbound rules -> Add rule
+    4. Type: Custom TCP   Port range: 8000   Source: My IP
+    5. Save rules   (works immediately, no restart needed)
+
+  "My IP" changes if you move to another Wi-Fi. If ssh or the browser
+  suddenly stop working from a new place, edit the rule and pick My IP again.
+
+
+--------------------------------------------------------------------------
+ THE KEY (.pem FILE)
+--------------------------------------------------------------------------
+
+  - The key pair "wine-key" has a private key file: wine-key.pem
+  - AWS lets you download it ONLY ONCE (when the key pair is created).
+  - It usually lands in ~/Downloads.
+
+  Find it:
+      ls ~/Downloads/wine-key.pem ~/.ssh/wine-key.pem
+
+  Move it to a safe place (recommended):
+      mkdir -p ~/.ssh
+      mv ~/Downloads/wine-key.pem ~/.ssh/
+
+  Lock its permissions (required once, ssh refuses open keys):
+      chmod 400 ~/.ssh/wine-key.pem
+
+  Lost the key? You can't download it again. Either:
+    - use EC2 Instance Connect (browser terminal, see TROUBLESHOOTING), or
+    - create a new key pair and launch a new instance with it.
+
+
+==========================================================================
+ PART A - ON YOUR MAC (prepare the code, once)
+==========================================================================
+
+  A1. Make app.py read the database address from an environment variable.
+
+      At the very top of app.py add:
+          import os
+
+      Replace the SQLALCHEMY_DATABASE_URI line with:
+          app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get(
+              'DATABASE_URL', 'postgresql+psycopg://leon1186@localhost/wine_list'
+          )
+
+      Why: on the Mac, DATABASE_URL is not set, so it still uses leon1186.
+           On EC2, we set DATABASE_URL to the EC2 database user.
+
+  A2. Create requirements.txt in the wine_project folder:
+
+          Flask==3.1.3
+          Flask-SQLAlchemy==3.1.1
+          psycopg[binary]==3.3.9
+          gunicorn
+
+      What each one is:
+          Flask             the web framework (routes)
+          Flask-SQLAlchemy  models + db.session
+          psycopg[binary]   the driver Python uses to talk to Postgres
+          gunicorn          production web server for EC2
+
+      Who reads this file: YOU, with "pip install -r requirements.txt" on EC2.
+      venv/ is not on GitHub, so this list is how EC2 gets the packages.
+
+  A3. Push to GitHub:
+          git add .
+          git commit -m "Prepare for EC2: DATABASE_URL and requirements.txt"
+          git push
+
+
+==========================================================================
+ PART B - AWS CONSOLE (browser)
+==========================================================================
+
+  B1. EC2 -> Launch instance with the settings in INSTANCE SETTINGS above.
+  B2. Click "Launch instance".
+  B3. Click the instance ID. Wait for:
+          Instance state = Running
+          Status checks  = 2/2 checks passed     (1-2 minutes)
+  B4. Copy the "Public IPv4 address"  -> this is <PUBLIC-IP>
+  B5. Make sure the inbound rules exist (SECURITY GROUP section above).
+
+  Tip: the console's "Connect" button -> "SSH client" tab shows the exact
+       ssh command for this instance.
+
+
+==========================================================================
+ PART C - CONNECT FROM THE MAC TERMINAL
+==========================================================================
+
+      ssh -i ~/.ssh/wine-key.pem ubuntu@<PUBLIC-IP>
+
+  What each part means:
+      ssh                       open a remote terminal
+      -i ~/.ssh/wine-key.pem    identity: the key that proves who you are
+      ubuntu                    the user on Ubuntu EC2 machines
+      @<PUBLIC-IP>              the server's address
+
+  First time it asks "Are you sure you want to continue connecting?" -> yes
+
+  You should see a prompt like:   ubuntu@ip-172-31-5-20:~$
+  You are now typing ON THE EC2 COMPUTER, not your Mac.
+
+  To leave:   exit
+
+  Optional shortcut - add to ~/.ssh/config on the Mac:
+      Host wine
+          HostName <PUBLIC-IP>
+          User ubuntu
+          IdentityFile ~/.ssh/wine-key.pem
+  Then connect with just:   ssh wine
+
+
+  >>> EVERYTHING BELOW RUNS ON EC2 <<<
+
+
+==========================================================================
+ PART D - INSTALL THE TOOLS
+==========================================================================
+
+      sudo apt update
+      sudo apt install -y python3 python3-venv python3-pip git postgresql
+
+  sudo   = run as administrator
+  apt    = Ubuntu's installer (like brew on the Mac)
+  -y     = answer "yes" automatically
+
+  Check Postgres is running:
+      sudo systemctl status postgresql
+  You should see "active". Press q to leave.
+
+
+==========================================================================
+ PART E - CREATE THE DATABASE USER AND DATABASE
+==========================================================================
+
+  On the Mac, Postgres used your Mac username (leon1186) with no password.
+  On EC2 we create our own user with a password.
+
+      sudo -u postgres psql
+
+  (sudo -u postgres = act as the "postgres" admin user)
+  The prompt becomes:  postgres=#
+
+      CREATE USER wineuser WITH PASSWORD '<DB-PASSWORD>';
+      CREATE DATABASE wine_list OWNER wineuser;
+      \q
+
+  You should see:  CREATE ROLE   then   CREATE DATABASE
+
+
+==========================================================================
+ PART F - CREATE THE TABLES AND INSERT DATA
+==========================================================================
+
+      psql -h localhost -U wineuser -d wine_list
+
+  -h localhost  = connect over the network (uses the password)
+  -U wineuser   = as this user
+  -d wine_list  = into this database
+  Type the password when asked. The prompt becomes:  wine_list=>
+
+  Paste (plain SQL, inside psql):
+
+      CREATE TABLE wine (
+          id SERIAL PRIMARY KEY,
+          name VARCHAR(100) NOT NULL,
+          wine_type VARCHAR(20) NOT NULL,
+          vintage INTEGER
+      );
+
+      CREATE TABLE store (
+          id SERIAL PRIMARY KEY,
+          store_name VARCHAR(100) NOT NULL,
+          city VARCHAR(50) NOT NULL
+      );
+
+      CREATE TABLE price (
+          id SERIAL PRIMARY KEY,
+          wine_id INTEGER REFERENCES wine(id),
+          store_id INTEGER REFERENCES store(id),
+          price NUMERIC(6,2) NOT NULL
+      );
+
+      INSERT INTO wine (name, wine_type, vintage) VALUES
+          ('Caymus Cabernet', 'red', 2021),
+          ('Kim Crawford Sauvignon Blanc', 'white', 2023),
+          ('La Marca Prosecco', 'sparkling', 2022);
+
+      INSERT INTO store (store_name, city) VALUES
+          ('Total Wine', 'Chicago'),
+          ('Costco', 'Houston'),
+          ('Trader Joes', 'Miami');
+
+      INSERT INTO price (wine_id, store_id, price) VALUES
+          (1, 1, 89.99),
+          (1, 2, 79.99),
+          (2, 1, 17.99),
+          (2, 3, 15.49),
+          (3, 2, 12.99);
+
+  Order matters: wine and store first, price last (price points to both).
+
+  Check and leave:
+      \dt          -> 3 tables: price, store, wine
+      \q
+
+
+==========================================================================
+ PART G - GET THE CODE AND THE PACKAGES
+==========================================================================
+
+      cd ~
+      git clone https://github.com/leon1186/wine_project.git
+      cd wine_project
+      python3 -m venv venv
+      source venv/bin/activate
+      pip install -r requirements.txt
+
+  git clone        = download the repo from GitHub into a new folder
+                     ~/wine_project (= /home/ubuntu/wine_project)
+  python3 -m venv  = make a fresh venv on EC2
+  pip install -r   = install everything listed in requirements.txt
+
+  You should see (venv) in the prompt and "Successfully installed ..."
+
+
+==========================================================================
+ PART H - RUN THE APP
+==========================================================================
+
+      export DATABASE_URL='postgresql+psycopg://wineuser:<DB-PASSWORD>@localhost/wine_list'
+      gunicorn -b 0.0.0.0:8000 app:app
+
+  export DATABASE_URL  = tell app.py which database to use on EC2
+                         (only lasts for this ssh session)
+  gunicorn             = production server (python app.py with debug=True
+                         is NOT safe on the public internet)
+  -b 0.0.0.0:8000      = accept visitors from outside, on port 8000
+                         (app.run() only listens to 127.0.0.1 = itself)
+  app:app              = the "app" object inside app.py
+
+  You should see:   Listening at: http://0.0.0.0:8000
+
+
+==========================================================================
+ PART I - OPEN IT FROM THE MAC BROWSER
+==========================================================================
+
+      http://<PUBLIC-IP>:8000/home
+
+  Use http (not https). Other routes:
+      http://<PUBLIC-IP>:8000/wines
+      http://<PUBLIC-IP>:8000/prices
+
+  Times out? -> port 8000 inbound rule is missing (SECURITY GROUP section).
+
+
+==========================================================================
+ PART J - KEEP IT RUNNING AFTER YOU DISCONNECT
+==========================================================================
+
+  In Part H, gunicorn stops when you close the terminal. To keep it alive:
+
+      (press Ctrl+C to stop the foreground gunicorn first)
+      nohup gunicorn -b 0.0.0.0:8000 app:app > app.log 2>&1 &
+      exit
+
+  nohup        = keep running after logout
+  > app.log    = save its output/errors to app.log
+  &            = run in the background
+
+  Stop it later (ssh back in):    pkill gunicorn
+  See its errors/logs:            cat ~/wine_project/app.log
+
+
+==========================================================================
+ DEPLOYING AN UPDATE LATER
+==========================================================================
+
+  Mac:
+      git add .
+      git commit -m "what changed"
+      git push
+
+  EC2:
+      ssh -i ~/.ssh/wine-key.pem ubuntu@<PUBLIC-IP>
+      cd ~/wine_project
+      source venv/bin/activate
+      git pull
+      pip install -r requirements.txt        (only if requirements changed)
+      export DATABASE_URL='postgresql+psycopg://wineuser:<DB-PASSWORD>@localhost/wine_list'
+      pkill gunicorn
+      nohup gunicorn -b 0.0.0.0:8000 app:app > app.log 2>&1 &
+      exit
+
+
+==========================================================================
+ STOP / START / TERMINATE (and cost)
+==========================================================================
+
+  Running instances cost money (this is the shared codeplatoon account).
+
+  EC2 -> Instances -> select the instance -> Instance state ->
+
+    Stop       = turn it off. Disk and database are KEPT. Little cost.
+                 Starting again gives a NEW Public IP!
+                 After a start, ssh in and run Part J again
+                 (gunicorn does not auto-start).
+    Start      = turn it back on.
+    Terminate  = DELETE the instance forever (disk + database gone).
+
+  Postgres starts by itself when the instance starts.
+  gunicorn does NOT, you start it again (Part H/J).
+
+
+==========================================================================
+ TROUBLESHOOTING
+==========================================================================
+
+  Problem                                   Cause / Fix
+  ----------------------------------------  ----------------------------------------
+  ssh: Operation timed out                  No SSH (22) inbound rule for your IP,
+                                            or instance stopped, or wrong IP
+  ssh: Permission denied (publickey)        Wrong key file or wrong user
+                                            (Ubuntu user is "ubuntu")
+  ssh: UNPROTECTED PRIVATE KEY FILE         chmod 400 ~/.ssh/wine-key.pem
+  ssh: No such file                         Wrong path to .pem -> ls ~/.ssh/
+  Browser times out                         No port 8000 inbound rule,
+                                            or gunicorn is not running
+  password authentication failed            Wrong password in Part F or DATABASE_URL
+  connection to server ... failed (Flask)   DATABASE_URL not set -> run export again
+  relation "wine" does not exist            Part F not done on EC2 (separate DB)
+  ModuleNotFoundError                       source venv/bin/activate, then
+                                            pip install -r requirements.txt
+  The IP stopped working                    Instance was stopped/started -> new IP,
+                                            copy it again from the console
+  Lost the .pem key                         Console -> Connect -> EC2 Instance Connect
+                                            -> Connect (terminal in the browser)
+
+
+==========================================================================
+ QUICK CHECKLIST
+==========================================================================
+
+  [ ] A  app.py uses DATABASE_URL, requirements.txt created, pushed
+  [ ] B  instance launched, Running, 2/2 checks, Public IP copied
+  [ ] B  inbound rules: SSH 22 + Custom TCP 8000 (My IP)
+  [ ] C  chmod 400 key, ssh in as ubuntu
+  [ ] D  apt install python3 venv pip git postgresql
+  [ ] E  wineuser + wine_list database created
+  [ ] F  3 tables created, data inserted, \dt shows them
+  [ ] G  git clone, venv, pip install -r requirements.txt
+  [ ] H  export DATABASE_URL, gunicorn running
+  [ ] I  http://<PUBLIC-IP>:8000/home works in the browser
+  [ ] J  nohup gunicorn running in background
+  [ ]    stop the instance when done for the day

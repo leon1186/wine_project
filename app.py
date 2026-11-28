@@ -1,3 +1,4 @@
+import os
 from flask import Flask, jsonify, request, render_template
 from flask_sqlalchemy import SQLAlchemy
 
@@ -5,7 +6,11 @@ app = Flask(__name__)
 
 # Configuration for the PostgreSQL database
 # leon1186 = your Mac username, wine_list = the database name
-app.config['SQLALCHEMY_DATABASE_URI'] = 'postgresql+psycopg://leon1186@localhost/wine_list'
+
+app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get(
+    'DATABASE_URL', 'postgresql+psycopg://leon1186@localhost/wine_list'
+)
+#app.config['SQLALCHEMY_DATABASE_URI'] = 'postgresql+psycopg://leon1186@localhost/wine_list'
 
 # Initialize the SQLAlchemy extension
 db = SQLAlchemy(app)
